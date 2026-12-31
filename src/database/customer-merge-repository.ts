@@ -15,13 +15,14 @@ export interface CustomerMergeResult {
 
 const snapshotPredicate = `id = ? AND point_balance_units = ? AND rounded_reward_bdt = ?
   AND whatsapp_number IS ? AND whatsapp_username IS ? COLLATE BINARY
-  AND telegram_username IS ? COLLATE BINARY AND is_test = ?
+  AND telegram_username IS ? COLLATE BINARY AND email IS ? AND is_test = ?
   AND latest_mutation_telegram_update_id IS ? AND creation_telegram_update_id IS ?
-  AND created_at_utc = ? AND updated_at_utc = ?`;
+  AND created_at_utc = ? AND updated_at_utc = ? AND NOT EXISTS (SELECT 1 FROM reward_links WHERE customer_id = customers.id)
+           AND NOT EXISTS (SELECT 1 FROM reward_holds WHERE customer_id=customers.id AND status='reserved' AND expires>unixepoch())`;
 
 const snapshotValues = (customer: Customer): (number | string | null)[] => [
   customer.id, customer.pointBalanceUnits, customer.roundedRewardBdt,
-  customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername,
+  customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername, customer.email ?? null,
   customer.isTest ? 1 : 0, customer.latestMutationTelegramUpdateId,
   customer.creationTelegramUpdateId, customer.createdAtUtc, customer.updatedAtUtc
 ];
@@ -98,6 +99,9 @@ export class CustomerMergeRepository {
              excluded.first_qualifying_earning_at_utc), updated_at_utc = excluded.updated_at_utc`
       ).bind(target.id, timestamp, source.id),
       this.db.prepare("DELETE FROM leaderboard_aggregates WHERE customer_id = ?").bind(source.id),
+      this.db.prepare("UPDATE reward_holds SET customer_id = ? WHERE customer_id = ?").bind(target.id, source.id),
+      this.db.prepare("UPDATE reward_history SET customer_id = ? WHERE customer_id = ?").bind(target.id, source.id),
+      this.db.prepare("DELETE FROM reward_codes WHERE customer_id IN (?, ?)").bind(target.id, source.id),
       this.db.prepare("UPDATE transactions SET customer_id = ? WHERE customer_id = ?").bind(target.id, source.id),
       this.db.prepare("UPDATE mutation_receipts SET customer_id = ? WHERE customer_id = ?").bind(target.id, source.id),
       this.db.prepare("UPDATE customer_merge_receipts SET target_customer_id = ? WHERE target_customer_id = ?")
@@ -109,11 +113,11 @@ export class CustomerMergeRepository {
       this.db.prepare("DELETE FROM customers WHERE id = ?").bind(source.id),
       this.db.prepare(
         `UPDATE customers SET whatsapp_number = ?, phone_last4 = ?, phone_last5 = ?,
-           whatsapp_username = ?, telegram_username = ?, point_balance_units = ?, rounded_reward_bdt = ?,
+           whatsapp_username = ?, telegram_username = ?, email = ?, point_balance_units = ?, rounded_reward_bdt = ?,
            latest_mutation_telegram_update_id = ?, updated_at_utc = ? WHERE id = ?`
       ).bind(target.whatsappNumber ?? source.whatsappNumber, target.phoneLast4 ?? source.phoneLast4,
         target.phoneLast5 ?? source.phoneLast5, target.whatsappUsername ?? source.whatsappUsername,
-        target.telegramUsername ?? source.telegramUsername, balance, roundRewardBdt(balance),
+        target.telegramUsername ?? source.telegramUsername, target.email ?? source.email ?? null, balance, roundRewardBdt(balance),
         telegramUpdateId, timestamp, target.id),
       new TransactionRepository(this.db).pruneStatement(target.id),
       new MutationReceiptRepository(this.db).pruneCompletedStatement(target.id),

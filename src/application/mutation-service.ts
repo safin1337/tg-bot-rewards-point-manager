@@ -187,6 +187,8 @@ export class RewardMutationService {
         weeklyPeriodKey,
         monthlyPeriodKey
       }),
+      this.db.prepare(`INSERT INTO reward_history
+        SELECT *, NULL, NULL, NULL FROM transactions WHERE telegram_update_id = ?`).bind(input.telegramUpdateId),
       this.transactions.pruneStatement(customer.id),
       this.receipts.pruneCompletedStatement(customer.id),
       this.leaderboards.retentionStatement(recordedAt),

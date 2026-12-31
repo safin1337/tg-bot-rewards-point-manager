@@ -17,6 +17,8 @@ export const dashboardKeyboard = (): InlineKeyboardMarkup => ({
       { text: "📜 Customer History", callback_data: "begin:H" },
       { text: "👤 Add New Customer", callback_data: "begin:A" }
     ],
+    [{ text: "🔌 API Access", callback_data: "api:home" },
+      { text: "⚙️ API Settings", callback_data: "api:settings" }],
     [{ text: "⚙️ More Tools", callback_data: "tools" }]
   ]
 });
@@ -69,6 +71,7 @@ export const selectionKeyboard = (token: string): InlineKeyboardMarkup => ({
     [{ text: "☎️ Full WhatsApp Number", callback_data: `mode:f:${token}` }],
     [{ text: "💬 WhatsApp Username", callback_data: `mode:w:${token}` }],
     [{ text: "✈️ Telegram Username", callback_data: `mode:t:${token}` }],
+    [{ text: "📧 Email", callback_data: `mode:e:${token}` }],
     [{ text: "❌ Cancel", callback_data: "cancel" }]
   ]
 });
@@ -189,11 +192,12 @@ export const addCustomerIdentityKeyboard = (token: string): InlineKeyboardMarkup
     [{ text: "☎️ WhatsApp Phone", callback_data: `newid:p:${token}` }],
     [{ text: "💬 WhatsApp Username", callback_data: `newid:w:${token}` }],
     [{ text: "✈️ Telegram Username", callback_data: `newid:t:${token}` }],
+    [{ text: "📧 Email", callback_data: `newid:e:${token}` }],
     [{ text: "❌ Cancel", callback_data: "cancel" }]
   ]
 });
 
-export const manageCustomerKeyboard = (customer: Customer, token: string): InlineKeyboardMarkup => {
+export const manageCustomerKeyboard = (customer: Customer, token: string, linked = false): InlineKeyboardMarkup => {
   const rows = [
     [{
       text: `${customer.whatsappNumber === null ? "➕ Add" : "✏️ Change"} WhatsApp Phone`,
@@ -217,9 +221,14 @@ export const manageCustomerKeyboard = (customer: Customer, token: string): Inlin
   if (customer.telegramUsername !== null) {
     rows.push([{ text: "🗑️ Remove Telegram Username", callback_data: `idremove:t:${token}` }]);
   }
-  if ([customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername]
+  rows.push([{ text: customer.email ? "✏️ Change Email" : "➕ Add Email", callback_data: `idedit:e:${token}` }]);
+  if (customer.email) rows.push([{text:"🗑️ Remove Email", callback_data:`idremove:e:${token}`}]);
+  if ([customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername, customer.email ?? null]
     .filter((value) => value !== null).length > 1) {
     rows.push([{ text: "Split and Reset Points", callback_data: `idsplit:${token}` }]);
+  }
+  if (!customer.isTest && !linked) {
+    rows.push([{ text: "🔗 Generate Linking Code", callback_data: `idlink:${token}` }]);
   }
   rows.push([backButton(token, "s", "⬅️ Back to Customer Search")]);
   rows.push([{ text: "❌ Cancel", callback_data: "cancel" }]);

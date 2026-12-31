@@ -460,6 +460,21 @@ const mergedFixture = async (three = false): Promise<Customer> => {
 };
 
 describe("split and reset points", () => {
+  it("preserves the email through a merge and splits four unique identifiers",async()=>{
+    const {target,source}=await seed();
+    const identity={type:"EMAIL",email:"split@example.com"} as const;
+    await customers().changeIdentifier(source.id,"EMAIL",null,identity,new Date().toISOString());
+    await expect(customers().changeIdentifier(target.id,"EMAIL",null,identity,new Date().toISOString())).rejects.toThrow();
+    await customers().changeIdentifier(source.id,"TELEGRAM_USERNAME",null,
+      {type:"TELEGRAM_USERNAME",username:normalizeUsername("TELEGRAM_USERNAME","Split_User")},new Date().toISOString());
+    const updated=await customers().findById(source.id);
+    if (!updated) throw new Error("Missing fixture");
+    const merged=(await new CustomerMergeRepository(env.DB).merge(await prepare(target,updated),1001)).customer;
+    expect(merged.email).toBe(identity.email);
+    expect((await new CustomerSplitRepository(env.DB).split(await prepareSplit(merged),2001)).accountCount).toBe(4);
+    expect(await customers().findByIdentifier(identity)).toMatchObject({pointBalanceUnits:0,telegramUsername:null,whatsappNumber:null,whatsappUsername:null});
+  });
+
   it("migration 0011 preserves existing business rows", async () => {
     const index = env.TEST_MIGRATIONS.findIndex((migration) => migration.name === "0011_customer_splits.sql");
     const migration = env.TEST_MIGRATIONS[index];

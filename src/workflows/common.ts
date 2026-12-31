@@ -147,6 +147,20 @@ export const showDashboard = async (
   await display(context, chatId, dashboardMessage(summary), dashboardKeyboard(), target);
 };
 
+export async function customerManagementPanel(context: WorkflowContext, customer: Customer, token: string) {
+  const client = context.config.linkClient;
+  const linked = !!client && !customer.isTest && !!await context.db.prepare(
+    "SELECT 1 FROM reward_links WHERE client=? AND customer_id=?"
+  ).bind(client,customer.id).first();
+  const status = client && !customer.isTest
+    ? `\n\nExternal account (${escapeHtml(client)}): ${linked ? "Linked" : "Not linked"}`
+    : "";
+  return {
+    text: manageCustomerMessage(customer) + status,
+    keyboard: manageCustomerKeyboard(customer,token,linked)
+  };
+}
+
 export const promptAfterSelection = async (
   context: WorkflowContext,
   state: ConversationState,
@@ -163,13 +177,8 @@ export const promptAfterSelection = async (
       searchPage: 0,
       payload: { token: state.payload.token }
     });
-    await display(
-      context,
-      chatId,
-      manageCustomerMessage(customer),
-      manageCustomerKeyboard(customer, saved.payload.token),
-      target
-    );
+    const panel = await customerManagementPanel(context,customer,saved.payload.token);
+    await display(context,chatId,panel.text,panel.keyboard,target);
     return;
   }
   if (state.activeOperation === "MANAGE_TEST_ACCOUNT") {

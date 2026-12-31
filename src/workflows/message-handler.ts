@@ -6,6 +6,7 @@ import {
   identifierDisplayValue,
   identifierInputValue,
   identifierTypeLabel,
+  normalizeEmail,
   normalizeUsername,
   type CustomerIdentifierInput,
   type CustomerIdentifierType
@@ -128,6 +129,7 @@ const parseIdentifier = (
   text: string
 ): CustomerIdentifierInput => type === "WHATSAPP_PHONE"
   ? { type, phone: normalizePhone(text) }
+  : type === "EMAIL" ? {type,email:normalizeEmail(text)}
   : { type, username: normalizeUsername(type, text) };
 
 const handleExactIdentifier = async (
@@ -142,7 +144,7 @@ const handleExactIdentifier = async (
       ? "WHATSAPP_USERNAME"
       : state.selectionMode === "TELEGRAM_USERNAME"
         ? "TELEGRAM_USERNAME"
-        : null;
+        : state.selectionMode === "EMAIL" ? "EMAIL" : null;
   if (type === null) throw new Error("Exact identifier search mode is missing.");
   let identifier: CustomerIdentifierInput;
   try {

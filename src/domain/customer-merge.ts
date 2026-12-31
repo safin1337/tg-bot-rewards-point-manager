@@ -9,8 +9,8 @@ export const mergedCustomerBalance = (target: Customer, source: Customer): numbe
   if (target.isTest !== source.isTest) {
     throw new DomainError("IDENTIFIER_CONFLICT", "Test accounts and customer accounts cannot be merged.");
   }
-  for (const key of ["whatsappNumber", "whatsappUsername", "telegramUsername"] as const) {
-    if (target[key] !== null && source[key] !== null) {
+  for (const key of ["whatsappNumber", "whatsappUsername", "telegramUsername", "email"] as const) {
+    if (target[key] && source[key]) {
       throw new DomainError(
         "IDENTIFIER_CONFLICT",
         "These customers have conflicting identifiers. Review their identities before merging."

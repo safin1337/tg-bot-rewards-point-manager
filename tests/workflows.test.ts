@@ -1214,6 +1214,24 @@ describe("multi-identifier workflows", () => {
       .toContain(`\n\n${instruction}\n\nCurrent Value:`);
   });
 
+  it("creates an email-only customer after explicit confirmation and protects its last identifier",async()=>{
+    const context=makeWorkflowContext(env.DB,readConfig(env),fakeFetch);
+    const identity={type:"EMAIL",email:"buyer@example.com"} as const;
+    await processTelegramUpdate(context,message(300,123456789,"/addcustomer"));
+    let state=(await context.states.get("123456789")).state;
+    await processTelegramUpdate(context,callback(301,123456789,"newid:e:"+String(state?.payload.token)));
+    await processTelegramUpdate(context,message(302,123456789,"Buyer@EXAMPLE.com"));
+    state=(await context.states.get("123456789")).state;
+    expect(state?.currentStep).toBe("CONFIRM_ADD_CUSTOMER");
+    expect(await context.customers.findByIdentifier(identity)).toBeNull();
+    await processTelegramUpdate(context,callback(303,123456789,"confirm:"+String(state?.payload.token)));
+    const created=await context.customers.findByIdentifier(identity);
+    expect(created).toMatchObject({email:identity.email,pointBalanceUnits:0});
+    if (!created) throw new Error("Missing customer");
+    await expect(context.customers.changeIdentifier(created.id,"EMAIL",identity.email,null,new Date().toISOString()))
+      .rejects.toMatchObject({code:"LAST_IDENTIFIER"});
+  });
+
   it("creates a username-only customer and finds it case-insensitively while preserving display case", async () => {
     const context = makeWorkflowContext(env.DB, readConfig(env), fakeFetch);
     await processTelegramUpdate(context, message(300, 123456789, "/addcustomer"));
@@ -1256,6 +1274,56 @@ describe("multi-identifier workflows", () => {
     expect(calls.some((call) => String(call.payload?.text).includes(
       "Customer Info:\nWhatsApp Username: @Safin_Ahmed"
     ))).toBe(true);
+  });
+
+  it("issues a private one-time code for the selected existing customer", async () => {
+    const config = readConfig({...env,REWARDS_API_ENABLED:"true",
+      REWARDS_CLIENTS:JSON.stringify({["a".repeat(64)]:{client:"shop",scopes:["customer:link"]}})});
+    const context = makeWorkflowContext(env.DB, config, fakeFetch);
+    const {customer} = await context.customers.createZeroBalance(normalizePhone("01712345678"),310,new Date().toISOString());
+    await processTelegramUpdate(context,message(312,123456789,"/managecustomer"));
+    const start = (await context.states.get("123456789")).state;
+    await processTelegramUpdate(context,callback(313,123456789,`mode:f:${start?.payload.token ?? ""}`));
+    await processTelegramUpdate(context,message(314,123456789,"01712345678"));
+    const state = (await context.states.get("123456789")).state;
+    const action = `idlink:${state?.payload.token ?? ""}`;
+    expect(JSON.stringify(calls)).toContain(action);
+    expect(JSON.stringify(calls)).toContain("External account (shop): Not linked");
+    await processTelegramUpdate(context,callback(315,456,action));
+    expect(await env.DB.prepare("SELECT digest FROM reward_codes").first()).toBeNull();
+    await processTelegramUpdate(context,callback(316,123456789,action));
+    const receipt = await env.DB.prepare("SELECT * FROM reward_codes").first();
+    expect(receipt).toMatchObject({client:"shop",customer_id:customer.id,subject:""});
+    expect(JSON.stringify(calls)).toMatch(/<code>[a-f0-9-]{36}<\/code>/);
+    expect(JSON.stringify(calls)).not.toContain(String(receipt?.digest));
+    await processTelegramUpdate(context,callback(317,123456789,action));
+    expect(await env.DB.prepare("SELECT * FROM reward_codes").first()).toEqual(receipt);
+  });
+
+  it("adds email only after confirmation and finds the same customer by email",async()=>{
+    const context=makeWorkflowContext(env.DB,readConfig(env),fakeFetch);
+    const {customer}=await context.customers.createZeroBalance(normalizePhone("01712345678"),310,new Date().toISOString());
+    let update=311;
+    const send=async(text:string)=>processTelegramUpdate(context,message(update++,123456789,text));
+    const press=async(action:string)=>{
+      const state=(await context.states.get("123456789")).state;
+      await processTelegramUpdate(context,callback(update++,123456789,action+":"+String(state?.payload.token)));
+    };
+    await send("/managecustomer");
+    await press("mode:f");
+    await send("01712345678");
+    await press("idedit:e");
+    await send("Buyer+One@Example.com");
+    expect((await context.customers.findById(customer.id))?.email).toBeNull();
+    await press("idconfirm");
+    expect((await context.customers.findById(customer.id))?.email).toBe("buyer+one@example.com");
+    await send("/managecustomer");
+    await press("mode:e");
+    await send("BUYER+one@example.com");
+    await press("idedit:e");
+    await send("new@example.com");
+    await press("idconfirm");
+    expect((await context.customers.findById(customer.id))?.email).toBe("new@example.com");
   });
 
   it("adds and changes aliases without changing balance or history", async () => {

@@ -96,7 +96,7 @@ const customerSelectionHeading = (operation: CustomerSelectionOperation): string
 
 type CustomerInfo = Pick<
   Customer,
-  "whatsappNumber" | "whatsappUsername" | "telegramUsername"
+  "whatsappNumber" | "whatsappUsername" | "telegramUsername" | "email"
 > & { isTest?: boolean };
 
 export const customerInfoBlock = (customer: CustomerInfo): string => {
@@ -111,6 +111,7 @@ export const customerInfoBlock = (customer: CustomerInfo): string => {
       ? []
       : [`Telegram Username: ${escapeHtml(`@${customer.telegramUsername}`)}`])
   ];
+  if (customer.email) lines.push("Email: " + escapeHtml(customer.email));
   if (lines.length === 0) throw new Error("Customer has no identifier.");
   return [
     ...(customer.isTest === true ? ["🧪 Test Account"] : []),
@@ -124,6 +125,7 @@ const whatsappMonospaceLines = (lines: readonly string[]): string =>
 
 const customerInfoFromIdentifier = (identifier: CustomerIdentifierInput): string => {
   switch (identifier.type) {
+    case "EMAIL": return customerInfoBlock({whatsappNumber:null,whatsappUsername:null,telegramUsername:null,email:identifier.email});
     case "WHATSAPP_PHONE":
       return customerInfoBlock({
         whatsappNumber: identifier.phone.normalized,
@@ -164,6 +166,7 @@ export const suffixSearchPrompt = (operation: CustomerSelectionOperation): strin
 
 export const identifierInputPromptText = (type: CustomerIdentifierType): string => {
   switch (type) {
+    case "EMAIL": return "Enter the customer's email address:";
     case "WHATSAPP_PHONE":
       return "Enter the customer's WhatsApp number:\nSpaces and hyphen are accepted.";
     case "WHATSAPP_USERNAME":
@@ -178,7 +181,7 @@ export const fullNumberSearchPrompt = (operation: CustomerSelectionOperation): s
 
 export const usernameSearchPrompt = (
   operation: CustomerSelectionOperation,
-  type: "WHATSAPP_USERNAME" | "TELEGRAM_USERNAME"
+  type: "WHATSAPP_USERNAME" | "TELEGRAM_USERNAME" | "EMAIL"
 ): string => selectedOperationMessage(
   operation,
   identifierInputPromptText(type)
@@ -281,8 +284,8 @@ export const helpMessageFromConfig = (config: AppConfiguration): string => {
 • /tools — open identity, test-account, manual-points, export, and help tools.
 • /testaccounts — open test-account management directly.
 • Test-account behavior is controlled by the documented APP_CONFIG analytics switches.
-• For purchase, points, redemption, balance, history, or customer management, search by WhatsApp phone, WhatsApp username, or Telegram username.
-• Phone search accepts exactly the final 4 or 5 digits or a complete number; username search is exact and case-insensitive.
+• For purchase, points, redemption, balance, history, or customer management, search by WhatsApp phone, WhatsApp username, Telegram username, or email.
+• Phone search accepts exactly the final 4 or 5 digits or a complete number; username and email search is exact and case-insensitive.
 • Spaces and supported hyphens are accepted in complete phone numbers.
 • /purchase — ${earningHelp}. Any fractional points resulting from the calculation are retained and rounded half-up to four decimal places before storage.
 • /quickbuy — immediately record a purchase from exactly two lines: a complete WhatsApp number first, then a positive whole-number BDT amount. It creates a normal zero-point phone customer when no exact phone match exists and does not accept usernames.
@@ -322,11 +325,14 @@ export const leaderboardMessage = (
       const identityCount = [
         entry.whatsappNumber,
         entry.whatsappUsername,
-        entry.telegramUsername
+        entry.telegramUsername, entry.email ?? null
       ].filter((value) => value !== null).length;
       const identity = entry.whatsappNumber
         ?? (entry.whatsappUsername === null ? null : `WA @${entry.whatsappUsername}`)
-        ?? (entry.telegramUsername === null ? null : `TG @${entry.telegramUsername}`);
+        ?? (entry.telegramUsername === null ? null : `TG @${entry.telegramUsername}`) ?? entry.email ?? null;
+      if (identity === null && entry.webOnly) {
+        return `${ordinal} · Web customer #${entry.customerId} — ${formatLeaderboardPointUnits(entry.earnedPointUnits)} pts`;
+      }
       if (identity === null || identityCount === 0) throw new Error("Customer has no identifier.");
       const additionalAliases = identityCount - 1;
       const aliasLabel = additionalAliases === 0

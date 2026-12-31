@@ -10,6 +10,7 @@ export interface ExportTransaction extends RewardTransaction {
   whatsappNumber: string | null;
   whatsappUsername: string | null;
   telegramUsername: string | null;
+  email: string | null;
   isTest: boolean;
 }
 
@@ -30,7 +31,7 @@ export class TransactionRepository {
     }
     const row = await this.db
       .prepare(
-        `SELECT * FROM transactions
+        `SELECT * FROM reward_history
          WHERE customer_id = ?
            AND transaction_type IN ('PURCHASE', 'MANUAL_ADD')
          ORDER BY created_at_utc DESC, id DESC
@@ -105,10 +106,11 @@ export class TransactionRepository {
   async listForCustomer(customerId: number, page: number): Promise<TransactionPage> {
     if (!Number.isSafeInteger(customerId) || customerId <= 0) throw new Error("Invalid customer ID.");
     if (!Number.isSafeInteger(page) || page < 0) throw new Error("Invalid history page.");
+    if (page >= 8) return { transactions: [], hasNext: false };
     const pageSize = 5;
     const result = await this.db
       .prepare(
-        `SELECT * FROM transactions
+        `SELECT * FROM reward_history
          WHERE customer_id = ?
          ORDER BY created_at_utc DESC, id DESC
          LIMIT ? OFFSET ?`
@@ -116,7 +118,7 @@ export class TransactionRepository {
       .bind(customerId, pageSize + 1, page * pageSize)
       .all();
     const mapped = result.results.map(mapTransaction);
-    return { transactions: mapped.slice(0, pageSize), hasNext: mapped.length > pageSize };
+    return { transactions: mapped.slice(0, pageSize), hasNext: page < 7 && mapped.length > pageSize };
   }
 
   async countAllUpTo(limit: number): Promise<number> {
@@ -130,7 +132,7 @@ export class TransactionRepository {
   async listAll(limit: number): Promise<ExportTransaction[]> {
     const result = await this.db
       .prepare(
-        `SELECT t.*, c.whatsapp_number, c.whatsapp_username, c.telegram_username, c.is_test
+        `SELECT t.*, c.whatsapp_number, c.whatsapp_username, c.telegram_username, c.email, c.is_test
          FROM transactions t
          JOIN customers c ON c.id = t.customer_id
          ORDER BY t.id ASC
@@ -146,6 +148,7 @@ export class TransactionRepository {
         || !("whatsapp_number" in value)
         || !("whatsapp_username" in value)
         || !("telegram_username" in value)
+        || !("email" in value)
         || !("is_test" in value)
       ) {
         throw new Error("Invalid transaction export row.");
@@ -165,6 +168,7 @@ export class TransactionRepository {
         whatsappNumber: phone,
         whatsappUsername,
         telegramUsername,
+        email: typeof value.email === "string" ? value.email : null,
         isTest: isTest === 1
       };
     });

@@ -1,3 +1,4 @@
+import { hash } from "../rewards-api";
 import { DomainError } from "../domain/errors";
 import { CustomerMergeRepository } from "../database/customer-merge-repository";
 import { CustomerSplitRepository } from "../database/customer-split-repository";
@@ -8,6 +9,7 @@ import {
   customerIdentifierValue,
   identifierDisplayValue,
   identifierTypeLabel,
+  normalizeEmail,
   normalizeUsername,
   type CustomerIdentifierInput,
   type CustomerIdentifierType
@@ -70,6 +72,7 @@ import { escapeHtml } from "../utils/html";
 import {
   operationFromCode,
   pointConfirmation,
+  customerManagementPanel,
   promptAfterSelection,
   showHistory,
   showSearchResults,
@@ -130,6 +133,7 @@ const identifierTypeFromCode = (code: string): CustomerIdentifierType | null => 
     case "p": return "WHATSAPP_PHONE";
     case "w": return "WHATSAPP_USERNAME";
     case "t": return "TELEGRAM_USERNAME";
+    case "e": return "EMAIL";
     default: return null;
   }
 };
@@ -139,6 +143,7 @@ const identifierFromStoredValue = (
   value: string
 ): CustomerIdentifierInput => type === "WHATSAPP_PHONE"
   ? { type, phone: normalizePhone(value) }
+  : type === "EMAIL" ? {type,email:normalizeEmail(value)}
   : { type, username: normalizeUsername(type, value) };
 
 const identifierInputPrompt = (type: CustomerIdentifierType, addingCustomer: boolean): string => {
@@ -771,12 +776,8 @@ export const handleCallback = async (
         currentStep: "MANAGE_CUSTOMER",
         payload: { token: nextToken }
       });
-      await display(
-        context,
-        target,
-        manageCustomerMessage(customer),
-        manageCustomerKeyboard(customer, saved.payload.token)
-      );
+      const panel = await customerManagementPanel(context,customer,saved.payload.token);
+      await display(context,target,panel.text,panel.keyboard);
       return;
     }
 
@@ -832,7 +833,7 @@ export const handleCallback = async (
     return;
   }
 
-  match = /^mode:([sfwt]):([A-Za-z0-9_-]{6,16})$/.exec(data);
+  match = /^mode:([sfwte]):([A-Za-z0-9_-]{6,16})$/.exec(data);
   if (match?.[1] !== undefined && match[2] !== undefined) {
     const state = await stateForToken(context, adminId, target, match[2]);
     if (
@@ -858,7 +859,7 @@ export const handleCallback = async (
         ? "PHONE_FULL"
         : match[1] === "w"
           ? "WHATSAPP_USERNAME"
-          : "TELEGRAM_USERNAME";
+          : match[1] === "e" ? "EMAIL" : "TELEGRAM_USERNAME";
     const suffix = mode === "PHONE_SUFFIX";
     const saved = await context.states.save({
       ...state,
@@ -987,7 +988,7 @@ export const handleCallback = async (
     return;
   }
 
-  match = /^newid:([pwt]):([A-Za-z0-9_-]{6,16})$/.exec(data);
+  match = /^newid:([pwte]):([A-Za-z0-9_-]{6,16})$/.exec(data);
   if (match?.[1] !== undefined && match[2] !== undefined) {
     const state = await stateForToken(context, adminId, target, match[2]);
     const type = identifierTypeFromCode(match[1]);
@@ -1014,7 +1015,40 @@ export const handleCallback = async (
     return;
   }
 
-  match = /^idedit:([pwt]):([A-Za-z0-9_-]{6,16})$/.exec(data);
+  match = /^idlink:([A-Za-z0-9_-]{6,16})$/.exec(data);
+  if (match?.[1] !== undefined) {
+    const state = await stateForToken(context, adminId, target, match[1]);
+    if (!state || state.activeOperation !== "MANAGE_CUSTOMER" || state.currentStep !== "MANAGE_CUSTOMER"
+      || !state.selectedCustomerId || adminId !== context.config.adminTelegramId || String(chatId) !== adminId) {
+      await stale(context, target);
+      return;
+    }
+    const client = context.config.linkClient;
+    const saved = await context.states.save({...state, payload:{...state.payload, token:newStateToken()}});
+    const back = backCancelKeyboard(saved.payload.token, "i", "⬅️ Back to Identity Management");
+    if (!client) {
+      await display(context, target, `${BRAND}\n\nLinking is unavailable. Enable the API and configure a linking client.`, back);
+      return;
+    }
+    const code = crypto.randomUUID();
+    // Empty subject is reserved for admin-issued codes claimed by the first authenticated account.
+    const issued = await context.db.prepare(`INSERT INTO reward_codes
+      SELECT ?,?,'',id,unixepoch()+600 FROM customers
+      WHERE id=? AND is_test=0 AND NOT EXISTS(SELECT 1 FROM reward_links WHERE client=? AND customer_id=customers.id)
+      AND EXISTS(SELECT 1 FROM conversation_states WHERE administrator_telegram_id=? AND selected_customer_id=customers.id
+        AND current_step='MANAGE_CUSTOMER' AND updated_at_utc=? AND json_extract(payload_json,'$.token')=?
+        AND expires_at_utc>?)
+      ON CONFLICT(client,customer_id) DO UPDATE SET digest=excluded.digest,subject='',expires=excluded.expires`)
+      .bind(await hash(code),client,state.selectedCustomerId,client,adminId,saved.updatedAtUtc,
+        saved.payload.token,new Date().toISOString()).run();
+    const heading = `${BRAND}\n\n🔗 Customer #${state.selectedCustomerId} · ${escapeHtml(client)}`;
+    await display(context, target, issued.meta.changes === 1
+      ? `${heading}\n\n<code>${code}</code>\n\nSingle use · Expires in 10 minutes. Previous codes are invalid.\nSend only to the verified owner through their existing contact channel.`
+      : `${heading}\n\nAlready linked or unavailable. No code issued.`, back);
+    return;
+  }
+
+  match = /^idedit:([pwte]):([A-Za-z0-9_-]{6,16})$/.exec(data);
   if (match?.[1] !== undefined && match[2] !== undefined) {
     const state = await stateForToken(context, adminId, target, match[2]);
     const type = identifierTypeFromCode(match[1]);
@@ -1048,7 +1082,7 @@ export const handleCallback = async (
     return;
   }
 
-  match = /^idremove:([pwt]):([A-Za-z0-9_-]{6,16})$/.exec(data);
+  match = /^idremove:([pwte]):([A-Za-z0-9_-]{6,16})$/.exec(data);
   if (match?.[1] !== undefined && match[2] !== undefined) {
     const state = await stateForToken(context, adminId, target, match[2]);
     const type = identifierTypeFromCode(match[1]);
@@ -1072,7 +1106,7 @@ export const handleCallback = async (
       await stale(context, target);
       return;
     }
-    const identifierCount = [customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername]
+    const identifierCount = [customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername, customer.email ?? null]
       .filter((value) => value !== null).length;
     if (identifierCount === 1) {
       await display(

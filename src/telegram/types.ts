@@ -1,4 +1,5 @@
 export interface TelegramUser {
+  username?: string;
   id: number;
 }
 
@@ -60,7 +61,9 @@ const safeInteger = (value: unknown): value is number =>
 
 const parseUser = (value: unknown): TelegramUser | null => {
   const row = record(value);
-  return row !== null && safeInteger(row.id) ? { id: row.id } : null;
+  if (!row || !safeInteger(row.id)) return null;
+  return typeof row.username === "string" && /^[A-Za-z0-9_]{1,32}$/.test(row.username)
+    ? {id:row.id, username:row.username} : {id:row.id};
 };
 
 const parseChat = (value: unknown): TelegramChat | null => {
@@ -122,7 +125,7 @@ export const parseTelegramUpdate = (value: unknown): TelegramUpdateParseResult =
     }
     return {
       disposition: "process",
-      update: { updateId: row.update_id, kind: "non_text_message", message }
+      update: { updateId: row.update_id, kind: "non_text_message", message: {...message,from:{id:message.from.id}} }
     };
   }
   if (hasCallback) {

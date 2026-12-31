@@ -7,6 +7,7 @@ export class DomainError extends Error {
       | "UNSAFE_INTEGER"
       | "INVALID_PHONE"
       | "INVALID_USERNAME"
+      | "INVALID_EMAIL"
       | "INVALID_SEARCH"
       | "IDENTIFIER_CONFLICT"
       | "IDENTIFIER_STALE"

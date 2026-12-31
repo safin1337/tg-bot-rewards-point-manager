@@ -6,6 +6,9 @@ declare global {
   namespace Cloudflare {
     interface Env extends WorkerEnv {
       MIGRATION_DB: D1Database;
+      TEST_CONTROL: D1Database;
+      TEST_TENANT: D1Database;
+      CONTROL_MIGRATIONS: D1Migration[];
       TEST_MIGRATIONS: D1Migration[];
     }
 

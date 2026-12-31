@@ -12,6 +12,9 @@ backups/
 *.csv
 *.sql
 !migrations/**/*.sql
+!management/migrations/*.sql
+wrangler.managed.jsonc
+wrangler.managed-local.jsonc
 npm-debug.log*
 .DS_Store
 Thumbs.db

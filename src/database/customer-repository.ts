@@ -20,11 +20,11 @@ const activeStateValues = (state: ConversationState, timestamp: string): (number
 
 const nextValue = (identifier: CustomerIdentifierInput | null): string | null => {
   if (identifier === null) return null;
-  return identifier.type === "WHATSAPP_PHONE" ? identifier.phone.normalized : identifier.username.display;
+  return identifier.type === "WHATSAPP_PHONE" ? identifier.phone.normalized : identifier.type === "EMAIL" ? identifier.email : identifier.username.display;
 };
 
 const identifierCount = (customer: Customer): number => [
-  customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername
+  customer.whatsappNumber, customer.whatsappUsername, customer.telegramUsername, customer.email ?? null
 ].filter((value) => value !== null).length;
 
 export class CustomerRepository {
@@ -58,6 +58,10 @@ export class CustomerRepository {
     switch (identifier.type) {
       case "WHATSAPP_PHONE": return this.findByPhone(identifier.phone.normalized);
       case "WHATSAPP_USERNAME": return this.findByWhatsappUsername(identifier.username.lookup);
+      case "EMAIL": {
+        const row = await this.db.prepare("SELECT * FROM customers WHERE email=?").bind(identifier.email).first();
+        return row ? mapCustomer(row) : null;
+      }
       case "TELEGRAM_USERNAME": return this.findByTelegramUsername(identifier.username.lookup);
     }
   }
@@ -84,7 +88,10 @@ export class CustomerRepository {
       `UPDATE customers SET
          point_balance_units = ?, rounded_reward_bdt = ?, updated_at_utc = ?,
          latest_mutation_telegram_update_id = ?
-       WHERE id = ? AND point_balance_units = ? AND point_balance_units + ? >= 0
+       WHERE id = ? AND point_balance_units = ? AND point_balance_units + ? >= (
+           SELECT COALESCE(SUM(units),0) FROM reward_holds
+           WHERE customer_id=customers.id AND status='reserved' AND expires>unixepoch()
+         )
          AND (latest_mutation_telegram_update_id IS NULL OR latest_mutation_telegram_update_id < ?)`
     ).bind(
       balanceAfterUnits, roundedRewardAfterBdt, updatedAtUtc, telegramUpdateId,
@@ -123,6 +130,10 @@ export class CustomerRepository {
              creation_telegram_update_id, created_at_utc, updated_at_utc
            ) VALUES (?, 0, 0, ?, ?, ?) ON CONFLICT DO NOTHING`
         ).bind(normalizedIdentifier.username.display, telegramUpdateId, timestamp, timestamp);
+        break;
+      case "EMAIL":
+        statement = this.db.prepare("INSERT INTO customers(email,creation_telegram_update_id,created_at_utc,updated_at_utc) VALUES (?,?,?,?) ON CONFLICT DO NOTHING")
+          .bind(normalizedIdentifier.email,telegramUpdateId,timestamp,timestamp);
         break;
       case "TELEGRAM_USERNAME":
         statement = this.db.prepare(
@@ -201,6 +212,10 @@ export class CustomerRepository {
              OR whatsapp_username = ? COLLATE BINARY) ${statePredicate}`
         ).bind(requested, timestamp, customerId, expectedValue, expectedValue, ...stateValues);
         break;
+      case "EMAIL":
+        statement = this.db.prepare("UPDATE customers SET email=?, updated_at_utc=? WHERE id=? AND email IS ? AND NOT EXISTS (SELECT 1 FROM reward_holds WHERE customer_id=customers.id AND status='reserved' AND expires>unixepoch()) "+statePredicate)
+          .bind(requested,timestamp,customerId,expectedValue,...stateValues);
+        break;
       case "TELEGRAM_USERNAME":
         statement = this.db.prepare(
           `UPDATE customers SET telegram_username = ?, updated_at_utc = ?
@@ -262,6 +277,8 @@ export class CustomerRepository {
       this.db.prepare(
         `UPDATE customers SET is_test = ?, updated_at_utc = ?
          WHERE id = ? AND is_test = ?
+           AND NOT EXISTS (SELECT 1 FROM reward_links WHERE customer_id=customers.id)
+           AND NOT EXISTS (SELECT 1 FROM reward_holds WHERE customer_id=customers.id AND status='reserved' AND expires>unixepoch())
            AND (? = 1 OR point_balance_units = 0) ${statePredicate}`
       ).bind(nextIsTest ? 1 : 0, timestamp, customerId, expectedIsTest ? 1 : 0, nextIsTest ? 1 : 0, ...stateValues)
     ];

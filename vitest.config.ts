@@ -7,9 +7,10 @@ export default defineConfig({
     cloudflareTest(async () => ({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        d1Databases: ["MIGRATION_DB"],
+        d1Databases: ["MIGRATION_DB","TEST_CONTROL","TEST_TENANT"],
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
+          CONTROL_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname,"management/migrations")),
           BOT_TOKEN: "test-bot-token",
           ADMIN_TELEGRAM_ID: "123456789",
           WEBHOOK_SECRET: "test-webhook-secret",

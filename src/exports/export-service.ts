@@ -40,7 +40,7 @@ export class ExportService {
         "customer_id", "whatsapp_number", "whatsapp_username", "telegram_username",
         "account_type", "current_points", "point_balance_units",
         "rounded_reward_bdt", "created_at_utc", "created_at_dhaka", "updated_at_utc",
-        "updated_at_dhaka"
+        "updated_at_dhaka", "email"
       ],
       customers.map((customer) => [
         customer.id,
@@ -54,7 +54,7 @@ export class ExportService {
         customer.createdAtUtc,
         formatDhakaDateTime(customer.createdAtUtc),
         customer.updatedAtUtc,
-        formatDhakaDateTime(customer.updatedAtUtc)
+        formatDhakaDateTime(customer.updatedAtUtc), customer.email ?? null
       ])
     );
     this.assertSize(contents);
@@ -74,7 +74,7 @@ export class ExportService {
         "balance_before_units", "balance_after", "balance_after_units",
         "rounded_reward_before_bdt", "rounded_reward_after_bdt",
         "transaction_reward_rounded_bdt", "note", "telegram_update_id",
-        "created_at_utc", "created_at_dhaka"
+        "created_at_utc", "created_at_dhaka", "email"
       ],
       transactions.map((transaction) => [
         transaction.id,
@@ -97,7 +97,7 @@ export class ExportService {
         transaction.note,
         transaction.telegramUpdateId,
         transaction.createdAtUtc,
-        formatDhakaDateTime(transaction.createdAtUtc)
+        formatDhakaDateTime(transaction.createdAtUtc), transaction.email
       ])
     );
     this.assertSize(contents);

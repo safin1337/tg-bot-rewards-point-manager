@@ -8,6 +8,7 @@ export interface Customer {
   phoneLast5: string | null;
   whatsappUsername: string | null;
   telegramUsername: string | null;
+  email?: string | null;
   pointBalanceUnits: number;
   roundedRewardBdt: number;
   isTest: boolean;
@@ -20,7 +21,7 @@ export interface Customer {
 export interface RewardTransaction {
   id: number;
   customerId: number;
-  transactionType: TransactionType;
+  transactionType: TransactionType | "REVERSAL";
   purchaseAmountBdt: number | null;
   pointsDeltaUnits: number;
   balanceBeforeUnits: number;
@@ -29,7 +30,7 @@ export interface RewardTransaction {
   roundedRewardAfterBdt: number;
   transactionRewardRoundedBdt: number;
   note: string | null;
-  telegramUpdateId: number;
+  telegramUpdateId: number | null;
   createdAtUtc: string;
 }
 
@@ -47,10 +48,12 @@ export interface MutationReceipt {
 }
 
 export interface LeaderboardEntry {
+  webOnly?: boolean;
   customerId: number;
   whatsappNumber: string | null;
   whatsappUsername: string | null;
   telegramUsername: string | null;
+  email?: string | null;
   earnedPointUnits: number;
   firstQualifyingEarningAtUtc: string;
 }
@@ -78,7 +81,8 @@ export type SelectionMode =
   | "PHONE_SUFFIX"
   | "PHONE_FULL"
   | "WHATSAPP_USERNAME"
-  | "TELEGRAM_USERNAME";
+  | "TELEGRAM_USERNAME"
+  | "EMAIL";
 
 export type WorkflowStep =
   | "SELECT_MODE"

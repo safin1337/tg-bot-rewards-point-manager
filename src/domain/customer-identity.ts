@@ -4,10 +4,24 @@ import type { Customer } from "../types/models";
 
 export const USERNAME_MAX_LENGTH = 64;
 
+export function normalizeEmail(input: string): string {
+  const address = input.trim();
+  const [local, domain, ...extra] = address.split("@");
+  const labels = domain?.split(".") ?? [];
+  if (!local || !domain || extra.length || address.length > 254 || local.length > 64
+    || !/^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~.-]+$/.test(local)
+    || local.startsWith(".") || local.endsWith(".") || local.includes("..")
+    || labels.length < 2 || labels.some(label => !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label))) {
+    throw new DomainError("INVALID_EMAIL", "Enter a valid email address, for example name@example.com.");
+  }
+  return address.toLowerCase();
+}
+
 export type CustomerIdentifierType =
   | "WHATSAPP_PHONE"
   | "WHATSAPP_USERNAME"
-  | "TELEGRAM_USERNAME";
+  | "TELEGRAM_USERNAME"
+  | "EMAIL";
 
 export type UsernameIdentifierType = Extract<
   CustomerIdentifierType,
@@ -20,6 +34,7 @@ export interface NormalizedUsername {
 }
 
 export type CustomerIdentifierInput =
+  | { type: "EMAIL"; email: string }
   | { type: "WHATSAPP_PHONE"; phone: NormalizedPhone }
   | { type: "WHATSAPP_USERNAME" | "TELEGRAM_USERNAME"; username: NormalizedUsername };
 
@@ -59,6 +74,7 @@ export const identifierTypeLabel = (type: CustomerIdentifierType): string => {
     case "WHATSAPP_PHONE": return "WhatsApp Phone";
     case "WHATSAPP_USERNAME": return "WhatsApp Username";
     case "TELEGRAM_USERNAME": return "Telegram Username";
+    case "EMAIL": return "Email";
   }
 };
 
@@ -72,25 +88,27 @@ export const customerIdentifierValue = (
     case "WHATSAPP_PHONE": return customer.whatsappNumber;
     case "WHATSAPP_USERNAME": return customer.whatsappUsername;
     case "TELEGRAM_USERNAME": return customer.telegramUsername;
+    case "EMAIL": return customer.email ?? null;
   }
 };
 
 export const customerPrimaryLabel = (customer: Pick<
   Customer,
-  "whatsappNumber" | "whatsappUsername" | "telegramUsername"
+  "whatsappNumber" | "whatsappUsername" | "telegramUsername" | "email"
 >): string => {
   if (customer.whatsappNumber !== null) return customer.whatsappNumber;
   if (customer.whatsappUsername !== null) return `WhatsApp @${customer.whatsappUsername}`;
   if (customer.telegramUsername !== null) return `Telegram @${customer.telegramUsername}`;
+  if (customer.email) return customer.email;
   throw new Error("Customer has no identifier.");
 };
 
 export const identifierInputValue = (identifier: CustomerIdentifierInput): string =>
   identifier.type === "WHATSAPP_PHONE"
     ? identifier.phone.normalized
-    : identifier.username.display;
+    : identifier.type === "EMAIL" ? identifier.email : identifier.username.display;
 
 export const identifierDisplayValue = (
   type: CustomerIdentifierType,
   value: string
-): string => type === "WHATSAPP_PHONE" ? value : `@${value}`;
+): string => type === "WHATSAPP_PHONE" || type === "EMAIL" ? value : `@${value}`;

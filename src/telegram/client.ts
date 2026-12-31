@@ -140,6 +140,10 @@ export class TelegramClient {
     }
   }
 
+  async deleteMessage(chatId:number,messageId:number):Promise<void> {
+    await this.callJson("deleteMessage",{chat_id:chatId,message_id:messageId});
+  }
+
   async sendDocument(
     chatId: number,
     filename: string,

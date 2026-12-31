@@ -1,0 +1,26 @@
+# Telegram rewards bot work tracker
+
+Review this file before work and deployment. Record progress per target.
+Keep credentials, customer data and signed URLs out of this file.
+
+## Open
+
+| Task | Implementation | Tests | Deployment | Live verification | Next action |
+| --- | --- | --- | --- | --- | --- |
+| Telegram email identity and API lookup | Done | Local migration, 511 tests, typecheck, lint and dry-run build passed | D1 0014 and Worker live 2026-12-31 | Partial | Confirm email in Telegram and run a read-only email lookup. No existing keys at rollout. New admin registration includes customer:email. |
+| API Access and API Settings | Done | Synthetic webhook tests passed | Worker live | Pending | Confirm both menus in an administrator private chat |
+| Authenticated rewards API | Done | Synthetic D1 tests passed | Worker live | Partial | Public health returned 200. API health and email lookup rejected unauthenticated requests with 401. Verify authenticated health after private key generation |
+
+## Deferred by design
+
+Member access remains off. Individual provisioning passed locally. Provision a
+remote member database only after the owner authorizes a specific member.
+
+## Completed
+
+| Task | Implementation | Tests | Deployment | Live verification |
+| --- | --- | --- | --- | --- |
+| Email schema and Worker rollout | Done | Rehearsed on isolated backup | Worker 9ff8da0f-93f7-4b5e-8134-f7f75f9c7ce8 at 100% on 2026-12-31 | All 20 original data tables matched before and after migration. Integrity checks passed, zero foreign key violations and no unapplied migrations |
+| /history after /redeem | Done | 506 tests passed | Telegram default commands registered 2026-12-29 | Two getMyCommands reads matched all nine names and descriptions in order. No default-language admin-chat or private-chat overrides |
+| Pending-work tracker and AGENTS.md rules | Done | Reviewed open and completed rows | N/A, repository instructions | N/A |
+| Management database and rewards migrations | Done | Isolated migration rehearsal passed | CONTROL_DB and DB migrations applied | Nine original tables matched the backup and foreign key checks passed |

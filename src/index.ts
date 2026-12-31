@@ -1,4 +1,6 @@
 import { processTelegramUpdate } from "./application/bot-controller";
+import { rewardsApi } from "./rewards-api";
+import { apiMenu } from "./api-menu";
 import { readConfig, type Env } from "./env";
 import { TelegramApiError } from "./telegram/client";
 import { parseTelegramUpdate, type TelegramUpdate } from "./telegram/types";
@@ -81,7 +83,8 @@ const trySendFailure = async (
 export const handleWebhook = async (
   request: Request,
   env: Env,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  execution?: ExecutionContext
 ): Promise<Response> => {
   let config;
   try {
@@ -125,7 +128,7 @@ export const handleWebhook = async (
 
   const context = makeWorkflowContext(env.DB, config, fetcher);
   try {
-    await processTelegramUpdate(context, update);
+    if (!await apiMenu(env,context,update,fetcher,execution)) await processTelegramUpdate(context, update);
     return json({ ok: true }, 200);
   } catch (error: unknown) {
     safeLogFailure(update, error);
@@ -135,8 +138,9 @@ export const handleWebhook = async (
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, execution?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/v1/")) return rewardsApi(request, env);
     if (url.pathname === "/health") {
       return request.method === "GET"
         ? json({ status: "ok" }, 200)
@@ -144,7 +148,7 @@ export default {
     }
     if (url.pathname === "/webhook") {
       return request.method === "POST"
-        ? handleWebhook(request, env)
+        ? handleWebhook(request, env,fetch,execution)
         : methodNotAllowed("POST");
     }
     return json({ error: "Not found" }, 404);

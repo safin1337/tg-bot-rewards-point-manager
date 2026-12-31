@@ -32,10 +32,11 @@ export class DashboardRepository {
          FROM customers ${customerFilter}`
       ).first<DashboardRow>(),
       this.db.prepare(
-        `SELECT redemption_count, cumulative_redeemed_point_units
-         FROM lifetime_redemption_snapshots
-         ORDER BY redemption_count DESC
-         LIMIT 1`
+        `SELECT COALESCE((SELECT MAX(redemption_count) FROM lifetime_redemption_snapshots),0)
+                 + redemptions AS redemption_count,
+                 COALESCE((SELECT MAX(cumulative_redeemed_point_units) FROM lifetime_redemption_snapshots),0)
+                 + units AS cumulative_redeemed_point_units
+          FROM reward_redemption_totals`
       ).first<RedemptionRow>()
     ]);
     if (customers === null) throw new Error("Dashboard customer totals are unavailable.");

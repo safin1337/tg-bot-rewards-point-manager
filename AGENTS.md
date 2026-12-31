@@ -2,6 +2,51 @@
 
 These rules are mandatory for every future coding agent working in this repository.
 
+## Project boundaries and double confirmation
+
+Keep all changes within the project the user selected for the task. A shared
+workspace, a planned integration, or approval of a general recommendation
+does not authorize changes to another project.
+
+Before modifying another project, including through scripts or tools, ask
+the user twice in separate messages.
+
+1. Name the other project and its full path, explain why a change is needed,
+   and wait for explicit approval to expand the scope.
+2. After that approval, list the intended files or components and changes,
+   then ask for final confirmation and wait for a second explicit approval.
+
+Until both approvals arrive, leave the other project untouched. Repeat this
+process for each additional project or expansion beyond the approved changes.
+
+## Pending work and deployment checks
+
+- Read `PENDING.md` before starting work. Record unfinished steps as soon as
+  they arise, including the next action and any approval or access needed.
+- Track implementation, tests, deployment and live verification separately.
+  Record evidence for each completed stage. Use N/A only when inapplicable.
+- Before every deployment, review all open rows, the Unreleased changelog
+  and working tree. Identify separate targets such as Worker code, D1
+  migrations, secrets, Telegram commands and webhooks. Keep unrelated work
+  out of the deployment and respect the user's authorization for each target.
+- A Worker deployment does not register Telegram commands. For menu changes,
+  compare the live getMyCommands result against scripts/telegram-commands.json
+  after registration, including order and descriptions.
+- Never mark work complete while required steps remain. Carry outstanding
+  rows across sessions and releases. Move verified work to the completed
+  section with evidence. End each work session by reporting what remains,
+  or explicitly state that nothing is pending.
+
+## Change tracking and versioning
+
+Record ongoing changes in `CHANGELOG.md` under `## Unreleased` as work is completed.
+Keep entries concise and describe the resulting behavior. Do not assign a release
+version, bump package versions or create release tags until the user explicitly
+requests a versioned release. When requested, review the accumulated changes,
+choose an appropriate semantic version, synchronize frontend/API manifests and
+lockfiles, and move the unreleased entries into the dated release section while
+retaining an Unreleased section for subsequent work.
+
 ## Reward arithmetic
 
 - Preserve the integer point-unit architecture. Never make floating-point points the source of truth.

@@ -21,7 +21,7 @@ the generated heading remains `SoulShop Rewards Point System`.
   separate full-width rows. Direct legacy commands remain routable even when
   omitted from BotFather's shorter visible command list.
 - `/testaccounts` opens Manage Test Accounts directly. The visible Telegram
-  command menu is `/start`, `/purchase`, `/quickbuy`, `/redeem`,
+  command menu is `/start`, `/purchase`, `/quickbuy`, `/redeem`, `/history`,
   `/testaccounts`, `/tools`, `/restart`, and `/cancel`; commands omitted from
   that suggestion list remain manually routable and stay in `/help`.
 
@@ -87,7 +87,7 @@ the generated heading remains `SoulShop Rewards Point System`.
 - Record Purchase uses the `🛍️` emoji on the dashboard, selection heading, and
   customer-actions panel.
 - Search options include WhatsApp last 4/5 digits, full WhatsApp number, exact
-  WhatsApp username, and exact Telegram username. Each input panel starts with
+  WhatsApp username, exact Telegram username, and email. Each input panel starts with
   `Selected Operation: {emoji} {operation}`.
 - The suffix prompt is exactly:
 
@@ -112,7 +112,7 @@ the generated heading remains `SoulShop Rewards Point System`.
   ```
 
 - Add New Customer first asks for an initial identifier type, then validates and
-  confirms that phone or username before creating the zero-point customer.
+  confirms that phone, username or email before creating the zero-point customer.
 - Dashboard callbacks, matching slash commands, and `/restart` use the same
   operation-aware selection panel.
 
@@ -120,7 +120,9 @@ the generated heading remains `SoulShop Rewards Point System`.
 
 - `/managecustomer` and the customer-actions panel open the same identity
   manager after the D1 customer ID is selected.
-- One current WhatsApp phone, WhatsApp username, and Telegram username may be
+- Complete or release any active redemption reservation before changing the email, merging or splitting the customer, or changing test status.
+- Verify email ownership before confirming an email in /managecustomer. Email matching ignores case and preserves dots and plus tags. The API cannot edit identities.
+- One current WhatsApp phone, WhatsApp username, Telegram username and email may be
   attached to a customer. At least one must remain.
 - A single leading `@` is discarded from username input. Display capitalization
   is preserved, while exact lookup and uniqueness are case-insensitive.
@@ -158,8 +160,8 @@ the generated heading remains `SoulShop Rewards Point System`.
   of resulting zero-point accounts. The merge confirmation also warns that
   later splitting erases points and does not restore old balances.
 - `Confirm Split and Reset` separates every current identity. The existing ID
-  keeps its WhatsApp phone, or its WhatsApp username when there is no phone,
-  along with retained history. Detached usernames receive new zero-point IDs.
+  keeps its first available identifier in order of WhatsApp phone, WhatsApp username and Telegram username,
+  along with retained history. Detached identifiers receive new zero-point IDs.
 - Both normal and test accounts preserve their classification. Leaderboard
   earnings are cleared; lifetime redemption totals remain unchanged.
 - Back rotates the token and discards the preview; Cancel exits without writes.
@@ -204,7 +206,7 @@ the generated heading remains `SoulShop Rewards Point System`.
   `Not provided` or empty identifier line appears.
 - Search results, short selection panels, and purchase/manual-add amount-entry
   prompts retain the compact primary identifier order: WhatsApp number,
-  WhatsApp username, then Telegram username. Leaderboards use that same priority
+  WhatsApp username, Telegram username, then email. Leaderboards use that same priority
   with `WA`/`TG` username labels and append `(+1 alias)` or `(+2 aliases)` beside
   the points when other identifiers exist.
 

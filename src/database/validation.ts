@@ -196,7 +196,7 @@ const parsePayload = (json: string): StatePayload => {
   }
   if (row.pendingIdentifierType !== undefined) {
     const types: readonly CustomerIdentifierType[] = [
-      "WHATSAPP_PHONE", "WHATSAPP_USERNAME", "TELEGRAM_USERNAME"
+      "WHATSAPP_PHONE", "WHATSAPP_USERNAME", "TELEGRAM_USERNAME", "EMAIL"
     ];
     if (
       typeof row.pendingIdentifierType !== "string"
@@ -210,7 +210,7 @@ const parsePayload = (json: string): StatePayload => {
     if (
       typeof row.pendingIdentifierValue !== "string"
       || row.pendingIdentifierValue.length === 0
-      || row.pendingIdentifierValue.length > 64
+      || row.pendingIdentifierValue.length > (row.pendingIdentifierType === "EMAIL" ? 254 : 64)
     ) {
       throw new Error("Invalid conversation state.");
     }
@@ -222,7 +222,7 @@ const parsePayload = (json: string): StatePayload => {
       && (
         typeof row.expectedIdentifierValue !== "string"
         || row.expectedIdentifierValue.length === 0
-        || row.expectedIdentifierValue.length > 64
+        || row.expectedIdentifierValue.length > (row.pendingIdentifierType === "EMAIL" ? 254 : 64)
       )
     ) {
       throw new Error("Invalid conversation state.");
@@ -271,6 +271,7 @@ export const mapCustomer = (value: unknown): Customer => {
     "whatsapp_username",
     "WHATSAPP_USERNAME"
   );
+  const email = row.email === undefined ? null : nullableStringField(row,"email");
   const telegramUsername = nullableUsernameField(
     row,
     "telegram_username",
@@ -280,7 +281,7 @@ export const mapCustomer = (value: unknown): Customer => {
     (whatsappNumber === null
       ? phoneLast4 !== null || phoneLast5 !== null
       : phoneLast4 !== whatsappNumber.slice(-4) || phoneLast5 !== whatsappNumber.slice(-5))
-    || (whatsappNumber === null && whatsappUsername === null && telegramUsername === null)
+    || (whatsappNumber === null && whatsappUsername === null && telegramUsername === null && email === null && typeof row.web_identity !== "string")
   ) {
     throw new Error("Invalid database phone suffix.");
   }
@@ -291,6 +292,7 @@ export const mapCustomer = (value: unknown): Customer => {
     phoneLast5,
     whatsappUsername,
     telegramUsername,
+    email,
     pointBalanceUnits: nonnegativeIntegerField(row, "point_balance_units"),
     roundedRewardBdt: nonnegativeIntegerField(row, "rounded_reward_bdt"),
     isTest: booleanIntegerField(row, "is_test"),
@@ -306,14 +308,14 @@ export const mapCustomer = (value: unknown): Customer => {
 
 export const mapTransaction = (value: unknown): RewardTransaction => {
   const row = objectRow(value);
-  const transactionType = enumField(row, "transaction_type", TRANSACTION_TYPES);
+  const transactionType = row.transaction_type === "REVERSAL" ? "REVERSAL" : enumField(row, "transaction_type", TRANSACTION_TYPES);
   const purchaseAmountBdt = nullablePositiveIntegerField(row, "purchase_amount_bdt");
   const pointsDeltaUnits = integerField(row, "points_delta_units");
   const balanceBeforeUnits = nonnegativeIntegerField(row, "balance_before_units");
   const balanceAfterUnits = nonnegativeIntegerField(row, "balance_after_units");
   const note = nullableStringField(row, "note");
   if (
-    (transactionType === "REDEEM" ? pointsDeltaUnits >= 0 : pointsDeltaUnits <= 0)
+    (transactionType === "REDEEM" || transactionType === "REVERSAL" ? pointsDeltaUnits >= 0 : pointsDeltaUnits <= 0)
     || balanceBeforeUnits + pointsDeltaUnits !== balanceAfterUnits
     || (transactionType === "PURCHASE"
       ? purchaseAmountBdt === null || purchaseAmountBdt <= 0
@@ -334,7 +336,7 @@ export const mapTransaction = (value: unknown): RewardTransaction => {
     roundedRewardAfterBdt: nonnegativeIntegerField(row, "rounded_reward_after_bdt"),
     transactionRewardRoundedBdt: nonnegativeIntegerField(row, "transaction_reward_rounded_bdt"),
     note,
-    telegramUpdateId: nonnegativeIntegerField(row, "telegram_update_id"),
+    telegramUpdateId: nullableNonnegativeIntegerField(row, "telegram_update_id"),
     createdAtUtc: isoUtcField(row, "created_at_utc")
   };
 };
@@ -370,6 +372,7 @@ export const mapMutationReceipt = (value: unknown): MutationReceipt => {
 export const mapLeaderboardEntry = (value: unknown): LeaderboardEntry => {
   const row = objectRow(value);
   return {
+    ...(row.web_only === 1 ? {webOnly:true} : {}),
     customerId: positiveIntegerField(row, "customer_id"),
     whatsappNumber: nullableNormalizedPhoneField(row, "whatsapp_number"),
     whatsappUsername: nullableUsernameField(
@@ -382,6 +385,7 @@ export const mapLeaderboardEntry = (value: unknown): LeaderboardEntry => {
       "telegram_username",
       "TELEGRAM_USERNAME"
     ),
+    ...(typeof row.email === "string" ? {email:row.email} : {}),
     earnedPointUnits: positiveIntegerField(row, "earned_point_units"),
     firstQualifyingEarningAtUtc: isoUtcField(row, "first_qualifying_earning_at_utc")
   };
@@ -396,6 +400,7 @@ export const mapConversationState = (value: unknown): ConversationState => {
     && rawMode !== "PHONE_FULL"
     && rawMode !== "WHATSAPP_USERNAME"
     && rawMode !== "TELEGRAM_USERNAME"
+    && rawMode !== "EMAIL"
   ) {
     throw new Error("Invalid conversation state.");
   }

@@ -36,12 +36,13 @@ describe("registered command routing", () => {
 });
 
 describe("visible Telegram command menu", () => {
-  it("registers only the compact v2.1.0 command list", () => {
+  it("lists customer history immediately after redeem in the compact menu", () => {
     expect(commands.map(({ command }) => command)).toEqual([
       "start",
       "purchase",
       "quickbuy",
       "redeem",
+      "history",
       "testaccounts",
       "tools",
       "restart",

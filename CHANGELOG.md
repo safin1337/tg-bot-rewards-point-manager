@@ -2,6 +2,23 @@
 
 All notable changes to the Telegram Bot: Loyalty Rewards Point Manager are documented in this file.
 
+## Unreleased
+
+- Added email as a Telegram-managed customer identifier and appended it to customer and transaction CSVs.
+- Enabled scoped email lookups for balance, history, purchases and redemptions. Only Telegram can create customers or issue linking codes.
+
+- Added a persistent pending-work tracker with separate implementation, testing, deployment and live verification checks.
+
+- Added private API Access and administrator API Settings menus with one encrypted key per account, rotation, IP controls, scoped permissions, quotas and Telegram receipts.
+- Added a separate management database, isolated member D1 provisioning, suspension controls, statistics and searchable activity logs. Member access stays disabled by default.
+
+- Manage Customer shows external link status and lets the administrator issue a single-use linking code. The API returns the existing rewards customer ID after linking.
+
+- Added a disabled-by-default, scoped rewards API for website accounts, linking, shared balances, purchase credits, reversals, redemption holds and history.
+- Retain a permanent rewards journal from migration onward while keeping Telegram replay records bounded. Active reservations protect points across channels.
+
+- Added `/history` immediately after `/redeem` in the Telegram shortcut menu.
+
 ## [2.1.0] - 2026-10-09
 
 ### Split and Reset Points (2026-10-09)

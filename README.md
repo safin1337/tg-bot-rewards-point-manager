@@ -132,7 +132,7 @@ The source is split into domain calculations, validated D1 repositories, atomic 
 - `customers.id` is the permanent internal identity. Balances, transactions,
   receipts, and leaderboard aggregates continue to reference that ID.
 - A customer has up to one WhatsApp phone, one WhatsApp username, and one
-  Telegram username, with at least one of the three always required.
+  Telegram username or email. At least one identifier is required for new customers.
 - Both username types accept `A-Z`, `a-z`, `0-9`, and `_` up to 64 characters.
   WhatsApp usernames additionally accept single periods between non-period
   groups; leading, trailing, and consecutive periods are rejected. Telegram
@@ -217,7 +217,7 @@ Purchase success additionally wraps `Customer Info:` and every customer and
 transaction detail line in literal backticks for WhatsApp monospace formatting,
 and wraps `🎉 Congratulations!` in literal `*` markers.
 Full customer-specific messages use a conditional `Customer Info:` block in
-WhatsApp number, WhatsApp username, then Telegram username order. Missing lines
+WhatsApp number, WhatsApp username, Telegram username, then email order. Missing lines
 are omitted; compact lists, leaderboards, selection screens, and amount-entry
 prompts continue to use one primary identifier.
 
@@ -229,7 +229,7 @@ prompts continue to use one primary identifier.
 - `PURCHASE` and `MANUAL_ADD` contribute positive gross earned point units. `REDEEM` never changes leaderboard earnings.
 - Rankings use exact `earned_point_units DESC`, then the earliest qualifying earning timestamp, then `customer_id ASC`.
 - Results show the customer's available primary identifier (phone first, then
-  WhatsApp username, then Telegram username) and are limited to 10 entries.
+  WhatsApp username, Telegram username, then email) and are limited to 10 entries.
   Username labels use `WA @Username` or `TG @Username`. A customer with other
   stored identifiers receives `(+1 alias)` or `(+2 aliases)` beside the points;
   the additional values themselves are not exposed in the ranking.
@@ -258,7 +258,7 @@ prompts continue to use one primary identifier.
 | `/help` | Show bot instructions |
 
 Telegram's visible suggestion menu intentionally contains only `/start`,
-`/purchase`, `/quickbuy`, `/redeem`, `/testaccounts`, `/tools`, `/restart`, and
+`/purchase`, `/quickbuy`, `/redeem`, `/history`, `/testaccounts`, `/tools`, `/restart`, and
 `/cancel`. Every command in the table remains valid when typed manually and
 remains documented by `/help`.
 

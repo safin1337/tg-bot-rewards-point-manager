@@ -144,7 +144,7 @@ describe("newest-40 detailed transaction retention", () => {
       await mutate(service, customer, 4_000 + index, balance, 100);
       balance += 100;
     }
-    const collected: number[] = [];
+    const collected: (number | null)[] = [];
     for (let page = 0; page < 8; page += 1) {
       const result = await transactions().listForCustomer(customer.id, page);
       collected.push(...result.transactions.map((row) => row.telegramUpdateId));

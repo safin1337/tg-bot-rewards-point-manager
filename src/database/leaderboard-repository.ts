@@ -157,9 +157,10 @@ export class LeaderboardRepository {
       .prepare(
         `SELECT
            aggregate_row.customer_id,
+           customer.web_identity IS NOT NULL AS web_only,
            customer.whatsapp_number,
            customer.whatsapp_username,
-           customer.telegram_username,
+           customer.telegram_username, customer.email,
            aggregate_row.earned_point_units,
            aggregate_row.first_qualifying_earning_at_utc
          FROM leaderboard_periods AS period

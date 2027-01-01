@@ -10,6 +10,7 @@ import {
 
 type Rows=InlineButton[][];
 const button=(text:string,action:string):InlineButton=>({text,callback_data:"api:"+action});
+const viewKeyRow=(revision:number)=>[button("👁 View API key","view:"+String(revision))];
 const back=(action:string)=>[button("⬅️ Back",action)];
 const on=(value:number|boolean)=>value?"✅ ON":"❌ OFF";
 const name=(u:{username:string|null;owner:string})=>u.username?"@"+html(u.username)+" · "+u.owner:u.owner;
@@ -108,7 +109,7 @@ export async function apiMenu(env:Env,context:WorkflowContext,update:TelegramUpd
       if (!me.suspended) {
         if (me.digest) rows.push([button(me.enabled?"⛔ Disable API":"✅ Enable API","toggle:"+r)]);
         rows.push([button(me.digest?"🔑 Regenerate API key":"🔑 Generate API key","rotate:"+r)]);
-        if (me.digest) rows.push([button("👁 View API key","view:"+r)]);
+        if (me.digest) rows.push(viewKeyRow(me.revision));
         rows.push([button("📍 IP address config","ips")],
           [button(me.receipts?"🔕 Disable notifications":"🔔 Enable notifications","receipts:"+r)]);
       }
@@ -156,7 +157,8 @@ Telegram receipts: ${on(me.receipts)}`,rows);
       const key=await newKey(env,id);
       await ownUpdate(me.digest?"Key regenerated":"Key generated","digest=?,sealed=?,suffix=?,enabled=CASE WHEN digest IS NULL THEN 1 ELSE enabled END",
         key.digest,key.sealed,key.suffix);
-      return await show("🔑 Key generated · ••••"+key.suffix+"\nUse View API key to copy it privately.",ownBack);
+      return await show("🔑 Key generated · ••••"+key.suffix+"\nUse View API key to copy it privately.",
+        [viewKeyRow(me.revision+1),...ownBack]);
     }
     if (op==="view" && me.digest && !me.suspended && r===target) {
       const token=await reveal(env,me);

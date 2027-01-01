@@ -1,4 +1,4 @@
-# Telegram Bot: Loyalty Rewards Point Manager V2.1.0
+# Telegram Bot: Loyalty Rewards Point Manager V2.2.0
 
 A production-ready Telegram bot for managing customer loyalty and reward points
 for a business. It allows an authorized administrator to register customers,
@@ -6,8 +6,10 @@ record purchases, manually add points, redeem points, check balances, review
 transaction history, view leaderboards, and export operational data.
 For rush periods, `/quickbuy` records a strictly validated two-line WhatsApp
 number and whole-BDT purchase without a separate confirmation screen.
-Each customer may be found by a WhatsApp phone, WhatsApp username, or Telegram
-username without changing the immutable D1 customer ID that owns reward data.
+Each customer may be found by a WhatsApp phone, WhatsApp username, Telegram
+username or email without changing the immutable D1 customer ID that owns reward data.
+
+See the [V2.2.0 release guide](docs/V2.2.0-RELEASE.md) for API features and upgrade steps.
 
 The application is deployed as a Cloudflare Worker and uses Cloudflare D1, a
 managed serverless SQL database built on SQLite. It requires no continuously

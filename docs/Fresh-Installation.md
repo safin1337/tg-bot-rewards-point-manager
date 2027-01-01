@@ -1,6 +1,6 @@
 # Fresh Installation Guide
 
-This is the authoritative, detailed setup guide for installing V2.1.0 in a new
+This is the authoritative, detailed setup guide for installing V2.2.0 in a new
 Cloudflare account and connecting a new Telegram bot. Start with the project
 overview and business rules in the [README](../README.md). For branding and
 reward-policy changes, also read [CUSTOMIZATION.md](CUSTOMIZATION.md).
@@ -63,18 +63,18 @@ git --version
 
 ## 2. Open and install
 
-For a fresh Git checkout, clone the repository, select the V2.1.0 release, and
+For a fresh Git checkout, clone the repository, select the V2.2.0 release, and
 install the exact dependencies recorded in `package-lock.json`:
 
 ```powershell
 git clone <YOUR_REPOSITORY_URL>
 Set-Location "<CLONED_PROJECT_DIRECTORY>"
-git checkout v2.1.0
+git checkout v2.2.0
 code .
 npm.cmd ci
 ```
 
-If the project is already downloaded and checked out at V2.1.0, open PowerShell
+If the project is already downloaded and checked out at V2.2.0, open PowerShell
 in that directory and run:
 
 ```powershell
@@ -183,6 +183,8 @@ V2.1.0 additionally requires `0010_customer_merges.sql` and
 updated Worker. Existing installations must follow the
 [V2.1.0 release guide](V2.1.0-RELEASE.md). See
 [Customer Merging](CUSTOMER-MERGING.md) for feature behavior and dependencies.
+V2.2.0 requires rewards migrations 0012 through 0014. See the
+[V2.2.0 release guide](V2.2.0-RELEASE.md) for managed API setup.
 The normal migration command applies all versioned migrations to a fresh
 installation.
 

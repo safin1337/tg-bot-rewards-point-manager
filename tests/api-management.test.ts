@@ -14,8 +14,10 @@ const config:Env={...env,CONTROL_DB:control,TENANT_222222222:tenant,ADMIN_TELEGR
   REWARDS_API_ENABLED:"true",API_KEY_ENCRYPTION_SECRET:"ac".repeat(32)};
 let seq=100;
 const messages:string[]=[];
+let keyboard:{text:string;callback_data:string}[][]=[];
 const transport:typeof fetch=async(input,options)=>{
-  const payload=JSON.parse(typeof options?.body==="string"?options.body:"{}") as {text?:string;chat_id:number};
+  const payload=JSON.parse(typeof options?.body==="string"?options.body:"{}") as {text?:string;chat_id:number;reply_markup?:{inline_keyboard:typeof keyboard}};
+  if (payload.reply_markup) keyboard=payload.reply_markup.inline_keyboard;
   if (payload.text) messages.push(payload.text);
   const ack=(typeof input==="string"?input:input instanceof URL?input.href:input.url).endsWith("/answerCallbackQuery");
   return await Promise.resolve(Response.json({ok:true,result:ack?true:{chat:{id:payload.chat_id},message_id:seq}}));
@@ -25,6 +27,7 @@ async function telegram(data:string,id=admin,settings=config,chat=id) {
   const message={chat:{id:Number(chat)},message_id:++seq,from,text:data};
   const content=data.startsWith("/")?{message}:{callback_query:{id:"test",data:"api:"+data,from,message}};
   messages.length=0;
+  keyboard=[];
   const response=await handleWebhook(new Request("https://test/webhook",{method:"POST",
     headers:{"X-Telegram-Bot-Api-Secret-Token":settings.WEBHOOK_SECRET},
     body:JSON.stringify({update_id:seq,...content})}),settings,transport);
@@ -35,8 +38,16 @@ async function telegram(data:string,id=admin,settings=config,chat=id) {
 async function issue(id=admin) {
   const user=await ownerById(control,id);
   const revision=user?.revision ?? 0;
-  expect(await telegram("generate:"+String(revision),id)).toContain("Key generated");
-  const key=/<code>([a-f0-9]{64})<\/code>/.exec(await telegram("view:"+String(revision+1),id))?.[1];
+  const success=await telegram("generate:"+String(revision),id);
+  expect(success).toContain("Key generated");
+  expect(success).not.toMatch(/[a-f0-9]{64}/);
+  expect(keyboard).toEqual([
+    [{text:"👁 View API key",callback_data:"api:view:"+String(revision+1)}],
+    [{text:"⬅️ Back",callback_data:"api:home"}]
+  ]);
+  const view=keyboard[0]?.[0];
+  if (!view) throw new Error("Missing View API key button");
+  const key=/<code>([a-f0-9]{64})<\/code>/.exec(await telegram(view.callback_data.slice(4),id))?.[1];
   if (!key) throw new Error("Key unavailable");
   return key;
 }
@@ -56,6 +67,8 @@ beforeAll(async()=>{
 });
 beforeEach(async()=>{
   delete config.API_MEMBERS_ENABLED;
+  await env.DB.batch(["reward_earning_periods","reward_links","reward_operations","reward_history",
+    "leaderboard_aggregates","customers"].map(table=>env.DB.prepare("DELETE FROM "+table)));
   await control.batch(["api_users","api_windows","api_events","api_receipts"].map(t=>control.prepare("DELETE FROM "+t)));
   await control.prepare("UPDATE api_policy SET enabled=1,revision=0").run();
 });
@@ -69,6 +82,7 @@ it("keeps private menus, rotates one key, blocks old buttons and protects IPs",a
   expect(await telegram("generate:0")).not.toContain("Key generated");
   expect((await api(key)).status).toBe(200);
   const second=await issue();
+  expect(await telegram("view:1")).not.toContain(second);
   expect((await api(key)).status).toBe(401);
   expect(await telegram("add:2:192.0.2.1")).toContain("updated");
   expect((await api(second,"health",undefined,config,"192.0.2.2")).status).toBe(403);
@@ -122,6 +136,32 @@ it("enforces physical isolation, approval, scopes, global and individual switche
   expect(await telegram("dorevoke:"+member+":4")).toContain("revoked");
   expect((await api(other)).status).toBe(401);
 });
+it.each([
+  [0,0,"0.00","12.30",3],
+  [734100,18,"73.41","85.71",21]
+] as const)("sends the API purchase receipt for starting units %i",async(units,bdt,before,after,reward)=>{
+  const key=await issue();
+  const email="receipt@example.com";
+  const now=new Date().toISOString();
+  if (units) await env.DB.prepare(`INSERT INTO customers(email,point_balance_units,rounded_reward_bdt,created_at_utc,updated_at_utc)
+    VALUES(?,?,?,?,?)`).bind(email,units,bdt,now,now).run();
+  messages.length=0;
+  const response=await api(key,"purchases",{email,order_id:"TEST-615",amount_bdt:615});
+  expect(response.status).toBe(200);
+  const receipt=await response.json<{rewards_customer_id:number}>();
+  expect(messages).toEqual([`🔌 API transaction
+Order: TEST-615
+Customer: ${String(receipt.rewards_customer_id)}
+Operation: PURCHASE
+Purchase amount: BDT 615.00
+
+Previous balance: ${before} points
+Points earned: 12.30 points
+
+Updated reward balance: ${after} points
+Estimated reward value: *BDT ${String(reward)}*`]);
+});
+
 it("audits transactions by username, deduplicates DMs and enforces quotas",async()=>{
   const key=await issue();
   const body={customer_id:"customer"};
@@ -130,9 +170,10 @@ it("audits transactions by username, deduplicates DMs and enforces quotas",async
   await env.DB.prepare("INSERT INTO customers(email,created_at_utc,updated_at_utc) VALUES(?,?,?)").bind("admin@example.com",now,now).run();
   await env.DB.prepare("INSERT INTO reward_links SELECT ?,?,id FROM customers").bind("owner",body.customer_id).run();
   messages.length=0;
+  keyboard=[];
   for(let i=0;i<2;i++) expect((await api(key,"purchases",{...body,order_id:"ORD-1",amount_bdt:1500})).status).toBe(200);
   expect(messages).toHaveLength(1);
-  expect(messages[0]).toContain("After 30");
+  expect(messages[0]).toContain("Updated reward balance: 30.00 points\nEstimated reward value: *BDT 8*");
   const history=await telegram("/apilog ORD-1");
   expect(history).toContain("@Owner");
   expect(history).toContain("Before 0");
@@ -142,6 +183,7 @@ it("audits transactions by username, deduplicates DMs and enforces quotas",async
   expect(history).toContain("retry");
   expect(await telegram("receipts:1")).toContain("OFF");
   messages.length=0;
+  keyboard=[];
   expect((await api(key,"redemptions",{...body,order_id:"ORD-2",points:"20"})).status).toBe(200);
   expect(messages).toHaveLength(0);
   expect(await telegram("logs:redeem")).toContain("After 10");

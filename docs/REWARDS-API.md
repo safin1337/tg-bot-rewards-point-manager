@@ -72,7 +72,7 @@ after the first character. Use the website's authenticated customer UUID as
 
 In Telegram, select the existing record in /managecustomer, choose Add Email,
 verify ownership and confirm. Use Add New Customer only for a new account.
-Only Telegram can create customers, edit identifiers or issue linking codes.
+Only Telegram can create standalone customers, edit identifiers or issue linking codes.
 The former POST /customers/create and POST /customers/link-code routes now
 return 403 telegram_only. Existing account links continue to work.
 
@@ -90,8 +90,7 @@ POST /customers/balance and POST /customers/history accept
 of URLs. The server must use the signed-in customer's verified address.
 This permission allows lookup of any non-test email in the key owner's
 database. No website link is created. Matching ignores case and surrounding
-spaces, preserving dots and plus tags. Unknown addresses return 404
-customer_not_found without creating records. Complete or release active redemption reservations before changing the email. An email change takes effect
+spaces, preserving dots and plus tags. For a new email, POST /purchases creates an email-only customer and credits the first purchase atomically. Retries with the same key and payload return the original receipt. Other email operations return 404 customer_not_found for unknown addresses. Complete or release active redemption reservations before changing the email. An email change takes effect
 on the next lookup. Use a stable linked ID for long-lived integrations.
 
 ## Linking existing Telegram customers

@@ -3,7 +3,7 @@
 Apply migration 0014 to every rewards database before updating the Worker.
 Existing keys need customer:email enabled in API Settings under user permissions
 for email lookup, alongside each action permission. This grants access by verified
-email within the owner database. Customer identities are managed in Telegram.
+email within the owner database. A first purchase by email creates a customer if needed. Identity edits remain in Telegram.
 
 ## Access and isolation
 

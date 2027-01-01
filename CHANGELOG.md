@@ -4,8 +4,17 @@ All notable changes to the Telegram Bot: Loyalty Rewards Point Manager are docum
 
 ## Unreleased
 
+## [2.2.0] - 2027-01-02
+
+### Managed rewards API, email purchases and Telegram receipts
+
+- Telegram API purchase receipts show the previous balance, earned points, updated balance and estimated reward in BDT.
+
+- Added View API key above Back immediately after generating or regenerating a key.
+
 - Added email as a Telegram-managed customer identifier and appended it to customer and transaction CSVs.
-- Enabled scoped email lookups for balance, history, purchases and redemptions. Only Telegram can create customers or issue linking codes.
+- Enabled scoped email lookups for balance, history, purchases and redemptions. Only Telegram can edit identifiers or issue linking codes.
+- A first API purchase by email now creates and credits one customer atomically. Retries reuse the receipt.
 
 - Added a persistent pending-work tracker with separate implementation, testing, deployment and live verification checks.
 

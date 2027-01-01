@@ -1,3 +1,5 @@
+import { formatPointUnitsForDisplay, parsePointUnits } from "./domain/points";
+import { formatPurchaseAmountBdt } from "./utils/bdt";
 import type { Env } from "./env";
 import { TelegramClient } from "./telegram/client";
 import { escapeHtml } from "./utils/html";
@@ -148,6 +150,27 @@ export async function managedAuth(request:Request,env:Env,digest:string,audit:Au
   }};
 }
 
+function purchaseReceipt(body:Record<string,unknown>):string | undefined {
+  if (body.type!=="PURCHASE" || typeof body.order_id!=="string" || typeof body.rewards_customer_id!=="number"
+    || typeof body.amount_bdt!=="number" || typeof body.reward_value_bdt!=="number"
+    || typeof body.previous_balance!=="string" || typeof body.points_change!=="string"
+    || typeof body.current_balance!=="string") return;
+  const points=(value:string)=>formatPointUnitsForDisplay(value==="0" ? 0 : parsePointUnits(value));
+  return [
+    "🔌 API transaction",
+    "Order: "+body.order_id,
+    "Customer: "+String(body.rewards_customer_id),
+    "Operation: PURCHASE",
+    "Purchase amount: BDT "+formatPurchaseAmountBdt(body.amount_bdt),
+    "",
+    "Previous balance: "+points(body.previous_balance)+" points",
+    "Points earned: "+points(body.points_change)+" points",
+    "",
+    "Updated reward balance: "+points(body.current_balance)+" points",
+    "Estimated reward value: *BDT "+String(body.reward_value_bdt)+"*"
+  ].join("\n");
+}
+
 export async function finishAudit(env:Env,audit:Audit,status:number,payload:unknown,transport:typeof fetch) {
   const {user,event,action}=audit;
   const db=env.CONTROL_DB;
@@ -170,6 +193,6 @@ export async function finishAudit(env:Env,audit:Audit,status:number,payload:unkn
       .bind(user.owner,transaction,economic?1:0)
   ]);
   if (economic && user.receipts && result[1]?.meta.changes===1) {
-    await notify(env,user,["🔌 API transaction",action,reference,...details].join("\n"),transport);
+    await notify(env,user,purchaseReceipt(body) ?? ["🔌 API transaction",action,reference,...details].join("\n"),transport);
   }
 }

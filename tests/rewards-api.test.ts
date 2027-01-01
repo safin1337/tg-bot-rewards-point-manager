@@ -187,6 +187,27 @@ it("requires Telegram-managed identities and explicit email permission",async()=
   expect((await api("customers/balance",{email},"x",other)).status).toBe(403);
   expect((await api("purchases",{...purchase,email})).status).toBe(400);
   expect((await api("purchases",{email:"a..b@example.com",order_id:"x",amount_bdt:1500})).status).toBe(400);
-  expect(await api("purchases",{email,order_id:"x",amount_bdt:1500})).toEqual({status:404,data:{error:"customer_not_found"}});
+  expect((await api("purchases",{email,order_id:"x",amount_bdt:0})).status).toBe(400);
+  expect((await api("purchases",{email,order_id:"x",amount_bdt:1500},"x",other)).status).toBe(403);
+  expect((await api("redemptions",{email,order_id:"x",points:"4"})).status).toBe(404);
+  expect(await api("customers/balance",{email})).toEqual({status:404,data:{error:"customer_not_found"}});
   expect(await env.DB.prepare("SELECT COUNT(*) n FROM customers").first("n")).toBe(0);
+});
+
+it("creates and credits one email customer atomically across retries and order conflicts",async()=>{
+  const first={email:" New+Buyer@Example.com ",order_id:"first",amount_bdt:1500};
+  const normalized={...first,email:"new+buyer@example.com"};
+  const [a,b]=await Promise.all([api("purchases",first),api("purchases",normalized)]);
+  expect(a.status).toBe(200);
+  expect(b).toEqual(a);
+  expect(a.data).toMatchObject({previous_balance:"0",current_balance:"30"});
+  const next=await api("purchases",{...normalized,order_id:"second"},"second");
+  expect(next.data).toMatchObject({rewards_customer_id:a.data.rewards_customer_id,current_balance:"60"});
+  expect((await api("purchases",{...first,email:"different@example.com"},"duplicate")).status).toBe(409);
+  expect((await env.DB.prepare("SELECT id,email,point_balance_units,is_test FROM customers").all()).results)
+    .toEqual([{id:a.data.rewards_customer_id,email:normalized.email,point_balance_units:600000,is_test:0}]);
+  expect(await env.DB.prepare("SELECT COUNT(*) n FROM reward_history").first("n")).toBe(2);
+  expect(await env.DB.prepare("SELECT COUNT(*) n FROM leaderboard_aggregates WHERE earned_point_units=600000").first("n")).toBe(2);
+  await env.DB.prepare("UPDATE customers SET is_test=1").run();
+  expect((await api("purchases",{...first,order_id:"test-only"},"protected")).status).toBe(404);
 });

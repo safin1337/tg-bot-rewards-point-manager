@@ -78,10 +78,19 @@ function emailFrom(body: Record<string,unknown>): string | undefined {
   return normalizeEmail(body.email);
 }
 
-async function emailAccount(db:D1Database,email:string) {
-  const row=await db.prepare(`SELECT c.id,c.point_balance_units AS balance,${held} AS held FROM customers c WHERE c.email=? AND c.is_test=0`)
-    .bind(email).first<{id:number;balance:number;held:number}>();
-  requireValue(row,404,"customer_not_found");
+async function emailAccount(db:D1Database,email:string,purchase?:{statements:D1PreparedStatement[];timestamp:string}) {
+  const row=await db.prepare(`SELECT c.id,c.is_test,c.point_balance_units AS balance,${held} AS held FROM customers c WHERE c.email=?`)
+    .bind(email).first<{id:number;is_test:number;balance:number;held:number}>();
+  if (!row && purchase) {
+    // The identity guard after INSERT rolls back the batch if another writer
+    // claimed the predicted AUTOINCREMENT ID before our purchase.
+    const id=await db.prepare("SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='customers'),0)+1 AS id").first<number>("id");
+    requireValue(id && Number.isSafeInteger(id) && id>0,409,"operation_conflict");
+    purchase.statements.push(db.prepare("INSERT INTO customers(email,created_at_utc,updated_at_utc) VALUES(?,?,?)")
+      .bind(email,purchase.timestamp,purchase.timestamp));
+    return {id,balance:0,held:0,creating:true};
+  }
+  requireValue(row && row.is_test===0,404,"customer_not_found");
   return row;
 }
 
@@ -143,7 +152,7 @@ const actions = new Map([
   ["customers/link","customer:link"]
 ]);
 
-async function write(request:Request, db:D1Database, client:string, path:string, body:Record<string,unknown>,audit:Audit) {
+async function write(request:Request, db:D1Database, client:string, path:string, body:Record<string,unknown>,audit:Audit,retryCreation=true):Promise<Record<string,unknown>> {
   const key = identifier(request.headers.get("Idempotency-Key"));
   const email = emailFrom(body);
   const subject = email ? "email@"+await hash(email) : identifier(body.customer_id);
@@ -164,6 +173,7 @@ async function write(request:Request, db:D1Database, client:string, path:string,
   const timestamp = now.toISOString();
   const result: Record<string, unknown> = { transaction_id:transaction, ...(email ? {} : {customer_id:subject}) };
   const statements:D1PreparedStatement[] = [];
+  let creating=false;
   try {
     if (path.startsWith("customers/")) {
       const code = identifier(body.code);
@@ -171,7 +181,11 @@ async function write(request:Request, db:D1Database, client:string, path:string,
       result.linked = true;
     } else {
       const order = identifier(body.order_id);
-      const {id,balance,held:reserved} = email ? await emailAccount(db,email) : await account(db,client,subject);
+      const customer = email
+        ? await emailAccount(db,email,path==="purchases" ? {statements,timestamp} : undefined)
+        : await account(db,client,subject);
+      creating="creating" in customer;
+      const {id,balance,held:reserved}=customer;
       if (email) {
         // Bind the resolved identity to this exact atomic mutation, even during an admin edit.
         statements.push(db.prepare("INSERT INTO reward_guard SELECT EXISTS(SELECT 1 FROM customers WHERE id=? AND email=? AND is_test=0)")
@@ -284,7 +298,10 @@ async function write(request:Request, db:D1Database, client:string, path:string,
   } catch (error) {
     const duplicate = await replay();
     if (duplicate) return duplicate;
-    if (error instanceof Error && /constraint failed/i.test(error.message)) throw new ApiError(409,"operation_conflict");
+    if (error instanceof Error && /constraint failed/i.test(error.message)) {
+      if (creating && retryCreation) return write(request,db,client,path,body,audit,false);
+      throw new ApiError(409,"operation_conflict");
+    }
     throw error;
   }
 }
